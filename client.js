@@ -56,8 +56,7 @@ window.__ModuleLoader__.load({
         unlike: '取消喜欢',
         liking: '正在收藏…',
         likeNoSong: '播放中才能喜欢',
-        likeNeedsLogin: '请先在网易云登录（客户端或网页版）',
-        likeUnavailableSong: '这首歌已下架或版权受限，无法收藏',
+        likeNeedsLogin: '请先在网易云客户端登录',
         likeUnavailable: '这台机器还没接「喜欢」功能',
         likeFailed: '操作失败，请重试',
         mute: '静音',
@@ -105,9 +104,6 @@ window.__ModuleLoader__.load({
         modeSingle: '单曲循环',
         modeRandom: '随机',
         modeNoClient: '没找到播放器，先打开网易云',
-        albumLabel: '专辑',
-        sourceLabel: '来源',
-        sourceUnknown: '未知',
         settings: '设置',
       },
       en: {
@@ -119,8 +115,7 @@ window.__ModuleLoader__.load({
         unlike: 'Unlike',
         liking: 'Saving…',
         likeNoSong: 'Play a song to like it',
-        likeNeedsLogin: 'Sign in to NetEase Cloud Music first (client or web)',
-        likeUnavailableSong: 'This song is unavailable or copyright-restricted',
+        likeNeedsLogin: 'Sign in to the NetEase client first',
         likeUnavailable: 'Likes are not wired up on this machine',
         likeFailed: 'Could not update, try again',
         mute: 'Mute',
@@ -168,9 +163,6 @@ window.__ModuleLoader__.load({
         modeSingle: 'Single loop',
         modeRandom: 'Shuffle',
         modeNoClient: 'No player found — open NetEase first',
-        albumLabel: 'Album',
-        sourceLabel: 'Source',
-        sourceUnknown: 'Unknown',
         settings: 'Settings',
       },
     }
@@ -819,7 +811,6 @@ window.__ModuleLoader__.load({
         'like-no-song': 'likeNoSong',
         'like-needs-login': 'likeNeedsLogin',
         'like-no-cookie': 'likeNeedsLogin',
-        'like-unavailable-song': 'likeUnavailableSong',
         'like-unavailable': 'likeUnavailable',
         'like-failed': 'likeFailed',
         'like-network': 'likeFailed',
@@ -933,14 +924,9 @@ window.__ModuleLoader__.load({
         if (unsupported) return t('unsupportedHint')
         if (degraded) return t('helperDownHint')
         if (!now) return t('idleHint')
-        // 副标题对齐网易云大卡片：歌手 · 专辑：X · 来源：Y。
-        // 专辑取 elog 的 now.album，来源取 client 自己记录的 curPlaying.text
-        // （空文本显示「未知」，与客户端「来源：未知」一致）；没有就不显示该段。
-        const parts = []
-        if (now.artist) parts.push(now.artist)
-        if (now.album) parts.push(`${t('albumLabel')}：${now.album}`)
-        if (now.source) parts.push(`${t('sourceLabel')}：${now.source.text || t('sourceUnknown')}`)
-        return parts.join(' · ')
+        // 只显示歌手（没有歌手就退到专辑名）。通道名（native / smtc）不再往这儿拼 ——
+        // 那行字会挤掉歌名的宽度，而通道信息真要看的时候 health?deep=1 里有。
+        return now.artist || now.album || ''
       })()
 
       return h(
@@ -950,7 +936,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'nc-head', onPointerDown },
           h('div', { className: 'nc-head-main' },
             h('div', { className: 'nc-title', title: now ? now.title : '' }, now ? now.title || '—' : t('idle')),
-            subtitle ? h('div', { className: 'nc-sub', title: subtitle }, subtitle) : null,
+            subtitle ? h('div', { className: 'nc-sub' }, subtitle) : null,
           ),
           h('button', {
             className: 'nc-iconbtn',

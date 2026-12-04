@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     把本地改动同步到 GitHub：补 remote → add → commit → push。
 
