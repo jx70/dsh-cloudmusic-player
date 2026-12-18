@@ -3,6 +3,10 @@
 All notable changes to this project are documented here.
 格式按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号按 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [0.6.2] - 2026-12-19
+
+同 0.6.1 的功能内容，仅重新发包：0.6.1 首次发布时误把未跟踪的调研脚本（`scripts/cdp-probe*.mjs` 等，共 60 个文件）打进了 tarball；删除这些脚本后 npm 已不允许复用被撤销的 0.6.1 版本号，故升到 0.6.2 重发（现 35 个文件）。
+
 ## [0.6.1] - 2026-12-19
 
 **无窗口直达 + "喜欢"修复**。`seek` / `set_mode` / `play_daily` 三个动作不再投 `orpheus://` webcmd，改为通过 CDP 连进客户端 CEF 页面、在 Redux store 上直接 `dispatch`，从根上消除操作弹窗。同时修好 0.6.0 引入的红心：读接口兼容 `{"ids":[...]}` 形状，写接口字段由 `songid` 改为 `trackId`。
