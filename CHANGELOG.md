@@ -3,6 +3,26 @@
 All notable changes to this project are documented here.
 格式按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号按 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [0.6.1] - 2026-12-19
+
+**无窗口直达 + "喜欢"修复**。`seek` / `set_mode` / `play_daily` 三个动作不再投 `orpheus://` webcmd，改为通过 CDP 连进客户端 CEF 页面、在 Redux store 上直接 `dispatch`，从根上消除操作弹窗。同时修好 0.6.0 引入的红心：读接口兼容 `{"ids":[...]}` 形状，写接口字段由 `songid` 改为 `trackId`。
+
+### Added
+
+- **`lib/cdp.mjs`：CdpClient**。借客户端 `--remote-debugging-port=9222`（默认端口，可配）暴露的 CDP，连到 `orpheus://orpheus/pub/app.html` 页面 target，用 `Runtime.evaluate` 从 React fiber 找到 Redux store 的 `dispatch`。三个直达动作：`seek` → `playing/setPlayingPosition`（秒），`setMode` → `playing/switchPlayingMode`（`playOrder` / `playCycle` / `playOneCycle` / `playRandom`），`playDaily` → `playing/play`（日推 `records`）。去重走 `page:dailyRecommend.result.records`，不依赖内存缓存。失败统一返回 `{ok:false, channel:'cdp', error:'cdp-failed', detail}`。
+- **配置**（`index.js`）：`cdpEnabled`（默认 `true`）、`cdpPort`（默认 `9222`）、`fallbackToWebcmd`（默认 `true`）。`/health` 增加 `cdp` 段（enabled / port / connected / lastError）。
+- **启动方式**：桌面快捷方式 `网易云音乐-CDP.lnk`，目标 `D:\CloudMusic\cloudmusic.exe`，参数 `--remote-debugging-port=9222`。配套 `scripts/enable-cdp-shortcuts.ps1`（白名单）。
+
+### Fixed
+
+- **`seek` / `set_mode` / `play_daily` 弹客户端窗口**。根因：webcmd 经 `orpheus://` 进前端 `activeWindow` 的 `"webmsg"===t && showWindow` 分支。CDP 优先直达后不再走这条路径；CDP 不可用时按 `fallbackToWebcmd` 回退到旧 webcmd。验收 `scripts/cdp-acceptance.mjs` 21/21、`scripts/cdp-fallback-check.mjs` 10/10。
+- **"喜欢"红心不可用**（`lib/like.mjs`）。`normalizeLiked()` 原先不认 `POST /song/like/get` 实际返回的 `{"code":200,"ids":[...]}`，导致已喜欢状态恒判失败；`POST /song/like` 用 `songid` 字段实测返回 `code=400`，改为 `trackId` 后返回 `code=200`（`radio/like` 同样认 `trackId`）。`test/like.test.mjs` 补 ids 形状命中/未命中与写字段断言，`npm test` like 部分 24/24。
+
+### Known limitations
+
+- CDP 直达要求客户端带 `--remote-debugging-port` 启动；未带该参数或端口不通时动作仍可用，但走回退路径（会弹窗）。
+- 通过 CDP 拿 Redux store 依赖客户端 CEF 的 React fiber 结构（`__reactFiber$` / `__reactInternalInstance$`），客户端大版本升级后需重新确认。
+
 ## [0.6.0] - 2026-11-21
 
 **"喜欢"红心**。展开态控制行"下一首"按钮右边多了一个红心：点一下把当前歌收藏进「我喜欢的音乐」（或取消），已喜欢时填实心红。全程走 Web API + 客户端 cookie，**不投 orpheus、不唤起客户端窗口**。

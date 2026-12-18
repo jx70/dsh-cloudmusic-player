@@ -121,6 +121,29 @@ export const Config = z.object({
     .description('日志增量读取间隔（毫秒）')
     .volatile(),
 
+  // ── CDP 直连（源头不弹窗）─────────────────────────────────────────────
+  // 客户端以 --remote-debugging-port=9222 启动时，插件直连它的 CEF 渲染进程
+  // dispatch Redux action：seek / 切模式 / 日推三条动作不再唤起客户端窗口。
+  // 通道不可用时按 fallbackToWebcmd 回退原 webcmd 车道。
+  cdpEnabled: z
+    .boolean()
+    .default(true)
+    .description('启用 CDP 直连：seek/切模式/日推不再唤起客户端窗口（需客户端以 --remote-debugging-port 启动）')
+    .volatile(),
+  cdpPort: z
+    .number()
+    .step(1)
+    .min(1)
+    .max(65535)
+    .default(9222)
+    .description('客户端 CDP 调试端口，须与启动参数 --remote-debugging-port 一致')
+    .volatile(),
+  fallbackToWebcmd: z
+    .boolean()
+    .default(true)
+    .description('CDP 不可用时回退原 webcmd 车道；关掉则严格只用 CDP（不可用即失败）')
+    .volatile(),
+
   // ── 每日推荐 ────────────────────────────────────────────────────────────
   // 客户端 3.1.43 的 webcmd 命令表里没有「播放日推」，所以列表必须由插件自己拿：
   // 借客户端已登录的 cookie 调接口，拿到 songId 之后再用 orpheus:// 逐条喂。
@@ -191,6 +214,9 @@ export const DEFAULTS = {
   elogEnabled: true,
   elogPath: '',
   elogPollMs: 400,
+  cdpEnabled: true,
+  cdpPort: 9222,
+  fallbackToWebcmd: true,
   dailyApiBase: 'https://music.163.com/api',
   dailyLimit: 50,
   dailyProfileDir: '',
@@ -270,6 +296,9 @@ export function apply(ctx, config) {
     lyricsOffsetMs: unwrapVolatile(config?.lyricsOffsetMs) ?? settings.lyricsOffsetMs,
     elogEnabled: unwrapVolatile(config?.elogEnabled) ?? settings.elogEnabled,
     elogPollMs: unwrapVolatile(config?.elogPollMs) ?? settings.elogPollMs,
+    cdpEnabled: unwrapVolatile(config?.cdpEnabled) ?? settings.cdpEnabled,
+    cdpPort: unwrapVolatile(config?.cdpPort) ?? settings.cdpPort,
+    fallbackToWebcmd: unwrapVolatile(config?.fallbackToWebcmd) ?? settings.fallbackToWebcmd,
     requestTimeoutMs: unwrapVolatile(config?.requestTimeoutMs) ?? settings.requestTimeoutMs,
     restartLimit: unwrapVolatile(config?.restartLimit) ?? settings.restartLimit,
   })
@@ -396,6 +425,14 @@ export function apply(ctx, config) {
           // seek 的副作用：走 orpheus:// 协议投递时，客户端会顺手把主窗口 show
           // 出来（哪怕它正收在托盘）。前端据此决定要不要在拖进度前提示一句。
           seekWindowLeak: player.windowLeak !== false,
+          // CDP 直连通道诊断：enabled/端口来自配置，connected 看长连接是否在，
+          // lastError 是上一次 CDP 调用失败的文案（排查端口没开时很有用）
+          cdp: {
+            enabled: getConfig().cdpEnabled !== false,
+            port: Number(getConfig().cdpPort) || 9222,
+            connected: !!(player.cdp && player.cdp.ws && player.cdp.ws.readyState === 1),
+            lastError: player.cdp?.lastError || '',
+          },
           helper,
           lyrics: { enabled: lyrics.enabled(), base: lyrics.base() },
           // 日推依赖客户端登录态（cookie 从客户端 CEF profile 解出来），

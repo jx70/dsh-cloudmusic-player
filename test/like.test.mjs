@@ -8,7 +8,7 @@
  * 盯住几条容易回归的行为：
  *   1. csrfOf / normalizeLiked 认得网易云那几种返回形状；
  *   2. isLiked 按 songId 缓存 60s，同 id 查询 in-flight 合并；
- *   3. setLiked 写对 form 字段（songid/like/csrf_token），成功后写缓存；
+ *   3. setLiked 写对 form 字段（trackId/like/csrf_token；songid 实测 code=400），成功后写缓存；
  *   4. 未登录 / 网络异常各走各的错误码；
  *   5. PlayerService.action('like') 用 elog 的 songId、回填 liked。
  * ============================================================================
@@ -60,6 +60,16 @@ test('csrfOf 从 cookie 串里取 __csrf（含 URL 编码）', () => {
   assert.equal(csrfOf('__csrf=a%2Bb; other=1'), 'a+b')
   assert.equal(csrfOf('MUSIC_U=abc'), '')
   assert.equal(csrfOf(''), '')
+})
+
+test('normalizeLiked 认得 ids 全量歌单（客户端 3.1.44 实测形状）', () => {
+  // 接口忽略传入的 ids，返回账号全部红心歌曲；命中=true，未命中=false（不是 null）
+  assert.equal(normalizeLiked({ code: 200, ids: [1859245776, 25648006, 2097485069] }, 25648006), true)
+  assert.equal(normalizeLiked({ code: 200, ids: [1859245776, 25648006] }, 1442466883), false)
+  assert.equal(normalizeLiked({ ids: ['123', '456'] }, '456'), true)
+  assert.equal(normalizeLiked({ ids: [] }, 123), false)
+  // 数字 id 与字符串 songId 互相匹配
+  assert.equal(normalizeLiked({ ids: [123] }, '123'), true)
 })
 
 test('normalizeLiked 认得 map / 数组 / 布尔多种形状', () => {
@@ -127,6 +137,19 @@ test('isLiked 同 id 并发只读一次（in-flight 合并）', async () => {
   assert.equal(fetchJson.calls.length, 1)
 })
 
+test('isLiked 用 ids 全量歌单判定，命中/未命中都写缓存', async () => {
+  const fetchJson = stubFetch([{ code: 200, ids: [123, 456] }])
+  const s = svc({ fetchJson })
+  const hit = await s.isLiked(456)
+  assert.deepEqual(hit, { ok: true, liked: true, cached: false })
+  // 同一首歌第二次命中缓存，不打接口
+  assert.equal((await s.isLiked(456)).liked, true)
+  assert.equal(fetchJson.calls.length, 1)
+  // 另一首不在列表里：明确 false（未喜欢），不是 like-failed
+  const miss = await s.isLiked(999)
+  assert.deepEqual(miss, { ok: true, liked: false, cached: false })
+})
+
 test('isLiked 无 songId 直接 like-no-song，不打接口', async () => {
   const fetchJson = stubFetch([])
   const s = svc({ fetchJson })
@@ -186,7 +209,8 @@ test('setLiked 写对 form 字段并写缓存（收藏）', async () => {
   const res = await s.setLiked(123, true)
   assert.deepEqual(res, { ok: true, liked: true })
   assert.equal(fetchJson.calls[0].url, `${DEFAULT_API_BASE}/song/like`)
-  assert.equal(fetchJson.calls[0].fields.songid, '123')
+  assert.equal(fetchJson.calls[0].fields.trackId, '123')
+  assert.equal(fetchJson.calls[0].fields.songid, undefined) // songid 参数返回 code=400
   assert.equal(fetchJson.calls[0].fields.like, 'true')
   assert.equal(fetchJson.calls[0].fields.csrf_token, 'tok42')
   assert.equal(s.cache.get('123').liked, true)
